@@ -1,0 +1,17 @@
+{
+  "orderId": "ORD-204",
+  "basketId": "BASKET-204",
+  "shopperId": "CUS-204",
+  "currency": "GBP",
+  "items": [
+    { "sku": "SKU-BAG-24", "name": "Canvas backpack", "quantity": 1, "unitPrice": "24.00" },
+    { "sku": "SKU-MUG-26", "name": "Stoneware mug", "quantity": 1, "unitPrice": "26.00" }
+  ],
+  "itemsSubtotal": "50.00",
+  "voucherCode": "SPRING10",
+  "discount": "5.00",
+  "delivery": "3.50",
+  "paymentAuthorizationId": "AUTH-204",
+  "total": "48.50",
+  "status": "confirmed"
+}
