@@ -136,7 +136,11 @@ test('image toolbox screenshot add lands after that image inside its row', async
   const [first, second] = row.querySelectorAll(':scope > .ev-screenshot');
 
   const palette = openPalette(window, first.querySelector(':scope > .ev-img'));
-  assert.equal(palette.querySelectorAll(':scope > button[data-action^="add-"]').length, 1);
+  // .scratch/image-add-tools/05 and 06: a picture's toolbox now holds all six content adds, four of
+  // which cut the row. The add that grows the row is read here, and it still lands where it always did.
+  assert.deepEqual([...palette.querySelectorAll(':scope > button[data-action^="add-"]')]
+    .map((button) => button.dataset.action),
+    ['add-comment', 'add-code', 'add-property', 'add-screenshot', 'add-file', 'add-url']);
   assert.equal(palette.querySelector(':scope > button[data-action="add-screenshot"]').textContent.trim(), '+ screenshot');
   palette.querySelector('[data-action="add-screenshot"]').click();
   const pending = row.querySelector('.ev-screenshot-pending');

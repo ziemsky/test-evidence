@@ -24,8 +24,8 @@ import { evaluate, evaluateExpression, openPage, wait } from './browser.js';
 //      with `display: none` — so there is no second toolbox on a strip or a picture for a section tool
 //      to have hidden in, and what is mounted there (for delegated actions and for serialization
 //      stripping) is the owner's own tools, with no add among them;
-//   3. a real right-button gesture on a picture's own box opens the picture's toolbox: it names the
-//      picture, and its drawn rows are exactly its one add, its sizes, its standalone, open-image,
+//   3. a real right-button gesture on a picture's own part opens the picture's toolbox: it names the
+//      picture, and its drawn rows are exactly its content adds, its sizes, its standalone, open-image,
 //      rename, paste-after and delete tools, each a box on screen inside the panel;
 //   4. a real press at the point the drawn `+ screenshot` of that picture toolbox occupies puts a
 //      pending screenshot into the strip that picture lives in, immediately after that picture — an
@@ -49,7 +49,9 @@ const STRIP_TOOLBOX = [
   'row-halign-left', 'row-halign-center', 'row-halign-right',
 ];
 const PICTURE_TOOLBOX = [
-  'add-screenshot', '-',
+  // .scratch/image-add-tools/05 and 06 put the whole content-add list at the head of a picture's list;
+  // the rule behind it is the one this check owns — the section add family draws nowhere on this surface.
+  ...STRIP_TOOLBOX.slice(0, 6), '-',
   'size-smaller', 'size-small', 'size-medium', 'size-large', 'size-larger', 'size-page-width',
   'size-original', 'standalone', '-', 'open-image', '-', 'rename-file', '-', 'paste-after', '-', 'delete',
 ];
@@ -207,7 +209,14 @@ function installReadersInPage() {
       return { found: false, rowBox: { left: box.left, right: box.right, top: box.top } };
     },
 
-    /** The point at the centre of one picture's own box. */
+    /**
+     * The point at the centre of one picture's box, and the picture part sitting there.
+     *
+     * .scratch/image-add-tools/02 (spec D7): the box's own area belongs to the row, so a
+     * centre point only reaches the picture when it lands on one of the picture's parts.
+     * The check reads which element is under it and says so, rather than accepting a hit
+     * anywhere inside the box.
+     */
     picturePoint(caption) {
       const shot = pictureByCaption(caption);
       shot.scrollIntoView({ block: 'center' });
@@ -217,7 +226,7 @@ function installReadersInPage() {
       const hit = document.elementFromPoint(x, y);
       return {
         x, y,
-        hitIsThePicture: !!(hit && shot.contains(hit)),
+        hitPart: hit && hit !== shot && shot.contains(hit) ? hit.className : null,
         box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
       };
     },
@@ -394,20 +403,22 @@ try {
     ['size-smaller', 'size-small', 'size-medium', 'size-large', 'size-larger', 'size-page-width',
       'size-original', 'standalone', 'open-image', 'rename-file', 'paste-after', 'delete'],
     'the picture\'s legacy chrome holds its sizes, its standalone, open-image, rename, paste-after and '
-    + 'delete tools — and its one add lives only in the summoned toolbox, which claim 3 reads there');
+    + 'delete tools — and its adds live only in the summoned toolbox, which claim 3 reads there');
   assert.equal(legacy.picture.painted, 0, 'and none of that is painted either');
 
-  // 3 — a real right-button gesture on a picture's own box opens that picture's toolbox.
+  // 3 — a real right-button gesture on a picture's own part opens that picture's toolbox.
   const pictureHover = await picturePoint('second');
-  assert.ok(pictureHover.hitIsThePicture, 'the point pressed next is the picture\'s own box');
+  assert.ok(pictureHover.hitPart,
+    `the point pressed next is one of the picture's own parts, not its box (hit: ${pictureHover.hitPart})`);
   await rightClickAt(pictureHover);
   const picturePanel = await settle();
   assert.equal(picturePanel.header, 'Screenshot',
     `the toolbox now names the picture the pointer moved to (header "${picturePanel.header}")`);
   const pictureRows = await toolboxRows();
   assert.deepEqual(pictureRows.rows.map((row) => row.slot), PICTURE_TOOLBOX,
-    'the picture\'s toolbox is drawn as it was drawn before this feature landed: one add, then its '
-    + 'sizes, its standalone, open-image, rename, paste-after and delete tools');
+    'the picture\'s toolbox is drawn as this feature leaves it: its content adds — the whole list, filled '
+    + 'out across .scratch/image-add-tools/05 and 06 — then its sizes, its standalone, open-image, '
+    + 'rename, paste-after and delete tools, each where it has always been drawn');
   assert.deepEqual(
     pictureRows.rows.filter((row) => SECTION_TOOLS.includes(row.slot)), [],
     'no tool of the section add family is drawn on a picture\'s toolbox at all');
@@ -417,9 +428,10 @@ try {
       || (row.top >= pictureRows.panel.top - 1 && row.bottom <= pictureRows.panel.bottom + 1)),
     'every one of those rows is drawn inside the panel, so none is a row parked outside the view');
   assert.deepEqual(
-    pictureRows.rows.filter((row) => row.slot === 'add-screenshot').map((row) => row.label),
-    ['+ screenshot'],
-    'the one add it offers is drawn under the label it has always carried');
+    pictureRows.rows.filter((row) => row.slot.startsWith('add-')).map((row) => row.label),
+    ['+ comment', '+ code', '+ property', '+ screenshot', '+ file', '+ url'],
+    'every add of the list is drawn under the label every toolbox gives it, and no section tool wears '
+    + 'one of them');
 
   // 4 — a real press on that drawn add. The point is read off the tool's own box, and the element
   // under it is the tool, so the press is known to have landed on it.

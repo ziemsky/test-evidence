@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { sectionAction, loadApp, downloadText, appSource, addFirstSection } from './helpers.js';
+import { sectionAction, loadApp, loadSectionWithBody, downloadText, appSource, addFirstSection } from './helpers.js';
 
 /** Mirror of the app's save serialization (SPEC §5.3), for asserting on saved files. */
 function serialize(document) {
@@ -186,6 +186,67 @@ test('A4: save → reload → save is byte-identical after editing values', asyn
   const s2 = await downloadText(second.downloads.find((d) => d.name));
 
   assert.equal(s2, s1, 'byte-identical after first save (edited content)');
+});
+
+test('A4: save → reload → save is byte-identical for the two halves of a split row', async () => {
+  // .scratch/image-add-tools/03: a row split by a drop leaves two rows that each carry the
+  // source row's alignment. That is ordinary saved content: each half's layout strip comes
+  // from the app's own refresh path, strips are stripped on save, and the file is stable
+  // across the round trip.
+  const first = loadSectionWithBody(
+    '<div class="ev-shot-row" data-valign="bottom" data-halign="right">'
+    + '<div class="ev-screenshot"><img class="ev-img" alt="A" src="assets/one.png"></div>'
+    + '<div class="ev-screenshot"><img class="ev-img" alt="B" src="assets/two.png"></div>'
+    + '<div class="ev-screenshot" data-standalone=""><img class="ev-img" alt="C" src="assets/three.png"></div>'
+    + '</div>'
+    + '<div class="ev-comment"><span class="ev-text ev-comment-text">Between the halves</span></div>',
+  );
+  const body = first.section.querySelector(':scope > .ev-body');
+  const row = body.querySelector(':scope > .ev-shot-row');
+  const [, middle] = [...row.querySelectorAll(':scope > .ev-screenshot')];
+  assert.ok(row, 'the document boots with one aligned row');
+  assert.equal(
+    first.window.__evidence.moveElement(
+      body.querySelector(':scope > .ev-comment'), row, middle,
+    ),
+    true,
+    'the comment drops at the in-row gap before the middle picture',
+  );
+
+  const halves = [...body.querySelectorAll(':scope > .ev-shot-row')];
+  assert.equal(halves.length, 2, 'the row split into two halves');
+  for (const half of halves) {
+    assert.equal(half.getAttribute('data-valign'), 'bottom', '…each carrying the source\'s vertical alignment');
+    assert.equal(half.getAttribute('data-halign'), 'right', '…and its horizontal one');
+    assert.equal(half.querySelectorAll(':scope > .ev-row-controls').length, 1,
+      '…and a layout strip the refresh path built, never hand-authored markup');
+  }
+
+  first.document.getElementById('save-btn').click();
+  const s1 = await downloadText(first.downloads.find((d) => d.name));
+  // Read back as a document, the way every other check here reads a save: the raw file spells
+  // the same attribute names out in the app's own stylesheet.
+  const saved = new JSDOM(s1).window.document;
+  const savedHalves = saved.querySelectorAll('#evidence .ev-body > .ev-shot-row');
+  assert.equal(savedHalves.length, 2, 'both halves save as rows of their own');
+  for (const half of savedHalves) {
+    assert.equal(half.getAttribute('data-valign'), 'bottom', '…each saving with its vertical alignment');
+    assert.equal(half.getAttribute('data-halign'), 'right', '…and its horizontal one');
+  }
+  assert.equal(saved.querySelectorAll('.ev-row-controls').length, 0,
+    'the rebuilt strips are chrome and never reach the file');
+
+  const second = loadApp(s1);
+  const reopened = [...second.document.querySelectorAll('#evidence .ev-body > .ev-shot-row')];
+  assert.equal(reopened.length, 2, 'the file reopens as the same two halves');
+  for (const half of reopened) {
+    assert.equal(half.getAttribute('data-halign'), 'right', '…with their alignment');
+    assert.equal(half.querySelectorAll(':scope > .ev-row-controls').length, 1,
+      '…and their strip rebuilt again on the way in');
+  }
+  second.document.getElementById('save-btn').click();
+  const s2 = await downloadText(second.downloads.find((d) => d.name));
+  assert.equal(s2, s1, 'byte-identical across save → reload → save');
 });
 
 test('empty-root boot rule (0040): a saved file with no sections re-opens bare and focused — the skeleton never re-renders', async () => {

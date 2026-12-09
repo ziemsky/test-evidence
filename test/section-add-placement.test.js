@@ -20,7 +20,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  loadApp, appSource, endAddAction, toolboxOver, toolboxTool, dispatchMouse,
+  loadApp, appSource, endAddAction, functionBody, toolboxOver, toolboxTool, dispatchMouse,
 } from './helpers.js';
 
 /** The app, with `html` authored straight into its evidence root. */
@@ -190,26 +190,6 @@ const ANCHORED = {
     topLevels: 3, sections: 8,
   },
 };
-
-/**
- * The body of one app function, straight out of the embedded script: its declaration through the brace
- * that closes it. The functions read here hold no braces inside their strings, which is what makes
- * counting them an honest read of a whole surface rather than of one line of it.
- */
-function functionBody(source, name) {
-  const declaration = new RegExp(`function ${name}\\(`).exec(source);
-  assert.ok(declaration, `the app script declares ${name}`);
-  const open = source.indexOf('{', declaration.index);
-  let depth = 0;
-  for (let index = open; index < source.length; index += 1) {
-    if (source[index] === '{') depth += 1;
-    else if (source[index] === '}') {
-      depth -= 1;
-      if (depth === 0) return source.slice(open + 1, index);
-    }
-  }
-  assert.fail(`${name} never closes in the app script`);
-}
 
 // The one-answer claim, and the only seam that can see it. Two surfaces exist today — the toolbox
 // summoned on a section heading and the add toolbox at the foot — and the row toolboxes join them next

@@ -490,10 +490,14 @@ test('a row in a body that holds a strip of images answers at body level, and th
     assert.deepEqual(toolboxSlots(stripToolbox).filter((slot) => slot.startsWith('add-')), CONTENT_ADDS,
       'the strip\'s own toolbox still offers exactly the six content adds it has always offered — no tool '
       + 'of the section add family, which this ticket gives to the five kinds of content row');
-    const pictureToolbox = toolboxOn(window, pictures[0]);
-    assert.deepEqual(toolboxSlots(pictureToolbox).filter((slot) => slot.startsWith('add-')),
-      ['add-screenshot'],
-      'and a single picture inside the strip offers its one + tool, no more');
+    // .scratch/image-add-tools/02 (spec D7): the picture element itself now answers
+    // with its row's toolbox — the empty band of a picture box belongs to the row —
+    // so the picture's own toolbox opens over its image.
+    const pictureToolbox = toolboxOn(window, pictures[0].querySelector(':scope > .ev-img'));
+    assert.deepEqual(toolboxSlots(pictureToolbox).filter((slot) => slot.startsWith('add-')), CONTENT_ADDS,
+      'and a single picture inside the strip offers the same six content adds as the strip it lives in — '
+      + 'the list filled out across .scratch/image-add-tools/05 and 06 — and still no tool of the '
+      + 'section add family');
   }
 });
 

@@ -498,7 +498,7 @@ test('CSS: standalone takes the full line (flex basis 100%), the image keeps its
 // Mutation mechanics — SPEC §23 (the move seam, window.__evidence.moveElement)
 // ---------------------------------------------------------------------
 
-test('a drop between a row\'s images splits the target row around the dropped row; the first half keeps its alignment', async () => {
+test('a drop between a row\'s images splits the target row around the dropped row; both halves keep its alignment', async () => {
   const { document, window, downloads } = loadApp();
   stubImagePipeline(window);
   const move = (row, target, before) => window.__evidence.moveElement(row, target, before);
@@ -507,6 +507,7 @@ test('a drop between a row\'s images splits the target row around the dropped ro
   const row = rowsOf(s)[0];
   const shots = shotsOf(row);
   sectionAction(row, 'row-valign-middle').click();
+  sectionAction(row, 'row-halign-right').click();
   const comment = () => s.querySelector('.ev-comment');
   sectionAction(s, 'add-comment').click();
 
@@ -519,9 +520,32 @@ test('a drop between a row\'s images splits the target row around the dropped ro
   assert.equal(rows[0].getAttribute('data-valign'), 'middle', 'the first half keeps the target\'s alignment');
   assert.equal(shotsOf(rows[1]).length, 2, 'the second half holds the rest');
   assert.equal(shotsOf(rows[1])[0], shots[1]);
-  assert.equal(rows[1].hasAttribute('data-valign'), false, 'the second half is a fresh (default) row');
+  assert.equal(rows[1].getAttribute('data-valign'), 'middle',
+    'the second half keeps it too (.scratch/image-add-tools/03)');
+  assert.equal(rows[1].getAttribute('data-halign'), 'right', '…both ways, so it lines up like the first');
   assert.equal(body.children[1], comment(), 'the dropped row sits between the two halves');
   assert.equal(downloads.length, 0, 'the split never triggers a save');
+});
+
+// The rule is "a split half is aligned like its source", never "a split half gets the defaults":
+// a row with neither attribute splits into two rows with neither (.scratch/image-add-tools/03).
+test('a drop between the images of an unaligned row splits it into two unaligned rows', async () => {
+  const { document, window } = loadApp();
+  stubImagePipeline(window);
+  const move = (row, target, before) => window.__evidence.moveElement(row, target, before);
+  const s = addFirstSection(document);
+  for (let i = 0; i < 3; i++) await pasteShot(s, window);
+  const row = rowsOf(s)[0];
+  const shots = shotsOf(row);
+  sectionAction(s, 'add-comment').click();
+
+  assert.equal(move(s.querySelector('.ev-comment'), row, shots[1]), true, 'a drop at the gap before the second image');
+  const rows = rowsOf(s);
+  assert.equal(rows.length, 2, 'the row split into two');
+  assert.ok(!rows[0].hasAttribute('data-valign') && !rows[0].hasAttribute('data-halign'),
+    'the first half carries no alignment, as the source set none');
+  assert.ok(!rows[1].hasAttribute('data-valign') && !rows[1].hasAttribute('data-halign'),
+    'neither does the second half');
 });
 
 // 0054: a completed screenshot move leaves the image in exactly one row.
@@ -530,6 +554,67 @@ test('a drop between a row\'s images splits the target row around the dropped ro
 // source row keeps its remaining shots together and is discarded only when
 // empty. (0051's older rules — extract as a bare body child, split the
 // source — are replaced.)
+
+// 0054 (§23 mutation mechanics): a screenshot move never splits anything. The
+// source row keeps its remaining shots together — and its own alignment — and is
+// discarded only when the last picture leaves it, which takes that alignment with
+// it. A picture dropped at an isolated body gap starts a row of its own, and that
+// fresh row is the one place the top/center defaults are right: it has no source
+// row to inherit from. (.scratch/image-add-tools/03 leaves this alone.)
+test('dragging pictures out of an aligned row leaves the source standing with its alignment until it is empty, and an isolated drop starts a default row', async () => {
+  const { document, window } = loadApp();
+  stubImagePipeline(window);
+  const s = addFirstSection(document);
+  const body = bodyOf(s);
+  body.innerHTML =
+    '<div class="ev-comment"><span class="ev-text ev-comment-text">Before</span></div>'
+    + '<div class="ev-shot-row" data-valign="middle" data-halign="right">'
+    + '<div class="ev-screenshot"><img class="ev-img" alt="A" src="x"></div>'
+    + '<div class="ev-screenshot"><img class="ev-img" alt="B" src="y"></div>'
+    + '</div>'
+    + '<div class="ev-comment"><span class="ev-text ev-comment-text">After</span></div>';
+  const source = body.querySelector('.ev-shot-row');
+  assert.ok(source, 'the fixture is one aligned row');
+  const [a, b] = [...source.querySelectorAll(':scope > .ev-screenshot')];
+  const before = [...body.children];
+
+  // opts.isolated forces the isolated kind that jsdom geometry cannot locate: the
+  // dragged picture starts a row of its own at a body gap…
+  assert.equal(
+    window.__evidence.moveElement(a, body, body.children[2], { isolated: true }),
+    true,
+    'the picture moves to an isolated body gap',
+  );
+  assert.deepEqual([...body.children].slice(0, 2), before.slice(0, 2),
+    'the row it left keeps its place in the body');
+  assert.equal(body.querySelectorAll('.ev-shot-row').length, 2, 'one row for the remainder, one for the dragged picture');
+  assert.equal(body.querySelector(':scope > .ev-screenshot'), null, 'the moved picture is wrapped, never left flat');
+  const created = [...body.querySelectorAll('.ev-shot-row')].find((r) => r !== source);
+  assert.deepEqual([...created.querySelectorAll(':scope > .ev-screenshot')], [a], 'its own single-picture row');
+  assert.equal(created.hasAttribute('data-valign'), false, 'the fresh row inherits nothing — it has no source');
+  assert.equal(created.hasAttribute('data-halign'), false, '…in either axis');
+  // …and the source row is NOT split: it keeps its remaining picture and its own
+  // alignment, which is what a split would have duplicated.
+  assert.deepEqual([...source.querySelectorAll(':scope > .ev-screenshot')], [b],
+    'the source row keeps its remaining picture, unsplit');
+  assert.equal(source.getAttribute('data-valign'), 'middle', '…and its vertical alignment');
+  assert.equal(source.getAttribute('data-halign'), 'right', '…and its horizontal one');
+
+  // The last picture leaving takes the row itself — and its alignment — with it.
+  assert.equal(
+    window.__evidence.moveElement(b, body, body.children[1], { isolated: true }),
+    true,
+    'the last picture moves out too',
+  );
+  assert.equal(source.isConnected, false, 'the emptied row is discarded, its alignment state with it');
+  assert.equal(body.querySelectorAll('.ev-shot-row').length, 2, 'and no third row appears');
+  assert.deepEqual(
+    [...body.querySelectorAll(':scope > .ev-shot-row')]
+      .map((r) => [...r.querySelectorAll(':scope > .ev-screenshot')].map((n) => n.querySelector('img').alt)),
+    [['B'], ['A']],
+    'both pictures stand in the body, each in a row of its own',
+  );
+});
 
 test('reordering a shot within its row retains the container, its alignment, and one shared layout palette; in-place drops are no-ops', async () => {
   const { document, window, downloads } = loadApp();

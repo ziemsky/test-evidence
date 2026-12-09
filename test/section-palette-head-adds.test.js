@@ -1047,7 +1047,9 @@ test('a single picture\'s own toolbox still puts its + screenshot immediately af
   const app = appWithLeadingStrip();
   const [authoredFirst, authoredSecond] = [...app.strip.querySelectorAll(':scope > .ev-screenshot')];
 
-  toolboxTool(app.window, authoredFirst, 'add-screenshot', 'picture').click();
+  // The toolbox opens over the picture's image (.scratch/image-add-tools/02,
+  // spec D7: the picture element itself now answers with its row's toolbox).
+  toolboxTool(app.window, authoredFirst.querySelector(':scope > .ev-img'), 'add-screenshot', 'picture').click();
 
   assert.deepEqual(elementClasses(app.strip),
     [...STRIP_CHROME, '.ev-screenshot', '.ev-screenshot-pending', '.ev-screenshot'],
@@ -1361,16 +1363,22 @@ test('the toolbox over a strip of images gives its + tools the same sentence', (
   }
 });
 
-test('the toolbox over a single picture gives its one + tool the same sentence', () => {
+test('the toolbox over a single picture gives its + tools the same sentence', () => {
   const fs = createFileSystemEnv();
   const app = appWithLeadingStrip({ fs });
   const [picture] = [...app.strip.querySelectorAll(':scope > .ev-screenshot')];
-  const palette = toolboxOver(app.window, picture, 'picture');
+  // .scratch/image-add-tools/02 (spec D7): the picture's own toolbox opens over its image.
+  const palette = toolboxOver(app.window, picture.querySelector(':scope > .ev-img'), 'picture');
 
-  assert.deepEqual(addToolsOf(palette).map((tool) => tool.dataset.action), ['add-screenshot'],
-    'a picture toolbox offers one + tool, and it is the one read here');
-  assert.equal(tip(palette, 'add-screenshot'), ADD_AFTER_CURRENT,
-    'and it says "the current element" of one picture inside a strip, which is what it lands after');
+  assert.deepEqual(addToolsOf(palette).map((tool) => tool.dataset.action),
+    ['add-comment', 'add-code', 'add-property', 'add-screenshot', 'add-file', 'add-url'],
+    'a picture toolbox offers the six + tools every other content row offers, in the same order, with '
+    + '`.scratch/image-add-tools/05` and `06` filling its left column out of the one shared list');
+  for (const action of ROW_ADD_VERBS) {
+    assert.equal(tip(palette, action), ADD_AFTER_CURRENT,
+      `${action} says "the current element" of one picture inside a strip, which is what it lands after — `
+      + 'a content add says the shared sentence on this surface too');
+  }
 });
 
 // Nothing else about the toolbox changes: the tools that are not adds keep the tooltip they had, which
@@ -1395,7 +1403,8 @@ test('a picture toolbox keeps its size, alignment and file tools free of the sen
   const fs = createFileSystemEnv();
   const app = appWithLeadingStrip({ fs });
   const [picture] = [...app.strip.querySelectorAll(':scope > .ev-screenshot')];
-  const palette = toolboxOver(app.window, picture, 'picture');
+  // .scratch/image-add-tools/02 (spec D7): the picture's own toolbox opens over its image.
+  const palette = toolboxOver(app.window, picture.querySelector(':scope > .ev-img'), 'picture');
 
   assert.deepEqual(otherToolsOf(palette).map((tool) => tool.dataset.action),
     ['size-smaller', 'size-small', 'size-medium', 'size-large', 'size-larger', 'size-page-width',
@@ -1667,19 +1676,25 @@ const greyedSentences = (sentences) => Object.fromEntries(Object.entries(sentenc
     : sentence],
 ));
 
-// The composition is not specific to a heading. Every owner kind's toolbox holds the same two tools, the
+// .scratch/image-add-tools/05 and 06: a picture's toolbox holds the whole content-add list now. Only
+// `+ screenshot` and `+ file` need a file system, so only those two lead with a reason in a browser that
+// cannot reach one; the other four stay sayable and say the plain sentence.
+const PICTURE_SENTENCES = { ...ROW_SENTENCES };
+
+// The composition is not specific to a heading. Every owner kind's toolbox holds the six content adds, the
 // sentence behind the reason is the one sentence this surface has for all of them, and the tools the
 // browser can still offer say exactly what they said before this ticket.
 test('every owner kind puts the reason ahead of the sentence on the tools this browser cannot offer', () => {
   const app = appWithLeadingStrip({ fileSystemAccess: false });
-  const picture = app.strip.querySelector(':scope > .ev-screenshot');
+  // .scratch/image-add-tools/02 (spec D7): the picture's own toolbox opens over its image.
+  const pictureImage = app.strip.querySelector(':scope > .ev-screenshot > .ev-img');
   const commentText = app.body.querySelector(':scope > .ev-comment > .ev-comment-text');
 
   const expected = [
     ['section heading', headingOf(app.section), greyedSentences(SECTION_SENTENCES)],
     ['strip', app.strip, greyedSentences(ROW_SENTENCES)],
     ['comment row', commentText, greyedSentences(ROW_TOOLBOX_SENTENCES)],
-    ['picture', picture, greyedSentences({ 'add-screenshot': ADD_AFTER_CURRENT })],
+    ['picture', pictureImage, greyedSentences(PICTURE_SENTENCES)],
   ];
   for (const [kind, pressed, sentences] of expected) {
     const toolbox = toolboxOver(app.window, pressed, kind);

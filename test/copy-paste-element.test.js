@@ -572,11 +572,33 @@ test('paste after a picture splits its row so the element follows that picture',
   assert.equal(pasted.querySelector('.ev-comment-text').textContent, 'Copied note');
   assert.equal(head.getAttribute('data-valign'), 'middle', 'the head keeps the row alignment');
   assert.equal(head.getAttribute('data-halign'), 'right');
-  assert.ok(!tail.hasAttribute('data-valign') && !tail.hasAttribute('data-halign'),
-    'the tail is a fresh default-alignment row');
+  assert.equal(tail.getAttribute('data-valign'), 'middle',
+    'the tail keeps the row alignment too, not the defaults (.scratch/image-add-tools/03)');
+  assert.equal(tail.getAttribute('data-halign'), 'right',
+    '…both ways: the second half lines up exactly like the first');
   assert.equal(document.activeElement, pasted.querySelector('.ev-comment-text'),
     'the pasted element takes focus');
   assert.match(latestOperationResult(document).message, /^Pasted element \d{2}:\d{2}:\d{2}$/);
+});
+
+// The rule is "the tail is aligned like the source", never "the tail gets the defaults": a source
+// row that carries neither attribute still produces a tail that carries neither.
+test('paste after a picture in a row with no alignment leaves a tail row with no alignment', () => {
+  const app = loadShotTargetApp(shotRowMarkup(3));
+  const row = app.body.querySelector(':scope > .ev-shot-row');
+  const shots = app.rowShots(row);
+
+  copyElement(app.comment);
+  pasteAfter(shots[0]);
+
+  const [head, pasted, tail] = app.contentChildren();
+  assert.ok(pasted.matches('.ev-comment'), 'the row split into head, comment, tail');
+  assert.deepEqual(app.rowShots(head), [shots[0]], 'the head is the pressed picture alone');
+  assert.deepEqual(app.rowShots(tail), [shots[1], shots[2]], 'the tail is the pictures behind it');
+  assert.ok(!head.hasAttribute('data-valign') && !head.hasAttribute('data-halign'),
+    'the source row set no alignment');
+  assert.ok(!tail.hasAttribute('data-valign') && !tail.hasAttribute('data-halign'),
+    'the tail inherits that: neither attribute, so it reads top/center like its source');
 });
 
 test('paste after the last picture of a row leaves the row whole', () => {

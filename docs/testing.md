@@ -108,6 +108,10 @@ directory is `.browser`, or whatever `EVIDENCE_BROWSER_DIR` names.
 | `test:chromium:toc-jump-pulse` | `test/toc-jump-pulse.chromium.js` |
 | `test:chromium:filename` | `test/screenshot-filename-overlay.chromium.js` |
 | `test:chromium:caption-rule` | `test/screenshot-caption-rule.chromium.js` |
+| `test:chromium:palette-active` | `test/palette-active-state.chromium.js` |
+| `test:chromium:picture-hit-area` | `test/right-click-picture-hit-area.chromium.js` |
+| `test:chromium:split-alignment` | `test/split-row-alignment.chromium.js` |
+| `test:chromium:add-splits-row` | `test/screenshot-add-splits-row.chromium.js` |
 | `test:chromium:comment-add` | `test/focus-anchored-comment-add.chromium.js` |
 | `test:chromium:body-adds` | `test/focus-anchored-body-adds.chromium.js` |
 | `test:chromium:file-add` | `test/focus-anchored-file-add.chromium.js` |
@@ -123,6 +127,7 @@ directory is `.browser`, or whatever `EVIDENCE_BROWSER_DIR` names.
 | `test:chromium:row-toolbox-adds` | `test/row-toolbox-section-adds.chromium.js` |
 | `test:chromium:depth-columns` | `test/section-add-depth-columns.chromium.js` |
 | `test:chromium:unchanged-surfaces` | `test/section-add-unchanged-surfaces.chromium.js` |
+| `test:chromium:palette-two-column` | `test/palette-two-column.chromium.js` |
 | `test:chromium:auto-save-control` | `test/auto-save-control.chromium.js` |
 | `test:chromium:auto-save-appearance` | `test/auto-save-appearance.chromium.js` |
 | `test:chromium:auto-save-schedule` | `test/auto-save-schedule.chromium.js` |

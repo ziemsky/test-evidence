@@ -1306,7 +1306,12 @@ h2.ev-title.ev-title-pulse {
   color: inherit;
   border-color: rgba(128, 128, 128, 0.4);
 }
-.ev-row-controls button[data-active="true"] {
+/* The row strip's active choice. The band keys off the marker's presence, not
+   its value: presence is the idiom every other boolean marker here uses
+   (`data-standalone`, `data-chrome`, `data-editing`), and a writer that uses
+   `toggleAttribute` writes an empty value that a `[data-active="true"]` selector
+   silently misses (.scratch/image-add-tools/01, spec D8). */
+.ev-row-controls button[data-active] {
   color: inherit;
   border-color: rgba(128, 128, 128, 0.6);
   background: rgba(128, 128, 128, 0.16);
@@ -1399,8 +1404,11 @@ h2.ev-title.ev-title-pulse {
   border-color: rgba(128, 128, 128, 0.4);
 }
 /* 0051 (SPEC §23): the stateful standalone toggle — dim when off, the same
-   highlight as the row strip's active choice when on */
-.ev-controls button[data-active="true"] {
+   highlight as the row strip's active choice when on. Presence, not value: the
+   same marker rule as the row strip above, so a summoned toolbox that writes the
+   marker with `toggleAttribute` paints as readily as a control the author has
+   just clicked (.scratch/image-add-tools/01, spec D8). */
+.ev-controls button[data-active] {
   color: inherit;
   border-color: rgba(128, 128, 128, 0.6);
   background: rgba(128, 128, 128, 0.16);
@@ -1862,6 +1870,103 @@ body.ev-dragging-active #evidence > .ev-section-palette {
   border: 0;
   background: rgba(128, 128, 128, 0.3);
   pointer-events: none;
+}
+/* .scratch/image-add-tools/04 (spec D2, D3): a picture's toolbox draws in two columns under one
+   header — the picture's own settings in a column of their own on the right, everything the author
+   might do next on the left. The marker is written on the one shared panel where that panel is
+   prepared for its owner (`ensureSharedSectionPalette`), and these rules are its only reader: no
+   behaviour keys off it, no other owner gets it, and every other toolbox keeps the single-column
+   stack it always drew. The panel is `display: inline-flex` otherwise, which is why this shape says
+   `grid` and nothing else about a picture's tools does.
+   The middle track is a one-pixel gutter, and the vertical rule is painted in it rather than beside
+   the tools that own it. The nine-pixel row gap is not decoration: a horizontal rule drawn in a gap
+   needs the same air above and below it that a rule owns in the one-column panel, including where
+   that gap sits level with a tool in the other column. The row gap of the one-column stack stays as
+   it was — here it is the rhythm of both columns at once, and both columns are on the same grid rows.
+   The rows are declared because the vertical rule spans `2 / -1` and a `-1` line names the last row of
+   the *explicit* grid: eleven rows, the header and the ten tools of the left column — the six content
+   adds over the picture's four verbs — which is the taller of the two columns now that
+   .scratch/image-add-tools/06 has filled it out. A left column that outgrows them needs the count
+   raised, not the rule left short of the panel's own bottom. */
+#evidence > .ev-section-palette[data-toolbox-two-column] {
+  display: grid;
+  grid-template-columns: max-content 1px max-content;
+  grid-template-rows: repeat(11, max-content);
+  grid-auto-flow: row dense;
+  align-content: start;
+  justify-content: start;
+  column-gap: 4px;
+  row-gap: 9px;
+}
+/* One header over both columns, with the rule underneath it that it has always had. */
+#evidence > .ev-section-palette[data-toolbox-two-column] > .ev-section-palette-header {
+  grid-row: 1;
+  grid-column: 1 / -1;
+}
+/* The two tracks, and nothing else about where a tool goes. Each column keeps its own column and
+   flows down it in toolbox order: an item whose column is named and whose row is not goes to the
+   first free row of that column, so the settings block is placed independently of the left column —
+   `rename file` coming and going shortens the left column and cannot move one of these eight. The
+   gutter track is named by neither column, and the rule painted in it below holds its cells, so no
+   tool can land in it or in a free cell of the other column. These are the only placement rules
+   either column gets; the button rules above are the only button rules either column gets too — same
+   padding, same font, same hover, same band — so the split reads as grouping and not as two kinds of
+   control. */
+#evidence > .ev-section-palette[data-toolbox-two-column] > button[data-action^="size-"],
+#evidence > .ev-section-palette[data-toolbox-two-column] > button[data-action="standalone"] {
+  grid-column: 3;
+}
+#evidence > .ev-section-palette[data-toolbox-two-column]
+  > button:not([data-action^="size-"]):not([data-action="standalone"]) {
+  grid-column: 1;
+}
+/* The gutter rule: the same weight and colour as the toolbox's own separators and, like them, stopping
+   short of the panel's edge. It answers to the pointer not at all. */
+#evidence > .ev-section-palette[data-toolbox-two-column]::after {
+  content: "";
+  grid-column: 2;
+  grid-row: 2 / -1;
+  align-self: stretch;
+  margin: 1px 0;
+  background: rgba(128, 128, 128, 0.3);
+  pointer-events: none;
+}
+/* The left column's horizontal rules are not separator elements and not grid rows: a row shared with
+   a right-column tool is a button tall, and a rule centred in it floats with far more air around it
+   than a rule that owns a short row. Each rule therefore belongs to the tool it sits above and is
+   drawn in the row gap: one pixel thick, the same translucent grey, the same five-pixel inset the
+   separators use, and dead centred in the nine-pixel gap — four pixels of air above it, four below,
+   which is what makes a rule level with a tool in the other column read as belonging to the gap and
+   not to one of the two tools around it. The settings column stays one unbroken block: no rule above
+   any size tool or `standalone`.
+   The numbers are one off the visual ones, deliberately. An absolutely-positioned pseudo-element is
+   placed against its tool's *padding* box, and every palette button carries a one-pixel border inside
+   the edge you see — so four pixels of inset from that box is five from the tool's edge, and `-6px`
+   is where a one-pixel rule sits in a nine-pixel gap. `test/palette-two-column.chromium.js` measures
+   the painted rule against the painted tools, not these numbers, so the arithmetic here can be
+   re-derived rather than trusted. */
+#evidence > .ev-section-palette[data-toolbox-two-column] > button[data-action="open-image"],
+#evidence > .ev-section-palette[data-toolbox-two-column] > button[data-action="rename-file"],
+#evidence > .ev-section-palette[data-toolbox-two-column] > button[data-action="paste-after"],
+#evidence > .ev-section-palette[data-toolbox-two-column] > button[data-action="delete"] {
+  position: relative;
+}
+#evidence > .ev-section-palette[data-toolbox-two-column] > button[data-action="open-image"]::before,
+#evidence > .ev-section-palette[data-toolbox-two-column] > button[data-action="rename-file"]::before,
+#evidence > .ev-section-palette[data-toolbox-two-column] > button[data-action="paste-after"]::before,
+#evidence > .ev-section-palette[data-toolbox-two-column] > button[data-action="delete"]::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: -6px;
+  height: 1px;
+  background: rgba(128, 128, 128, 0.3);
+}
+/* The separators `appendPaletteActions` inserts between groups have no row to occupy in this shape —
+   the rules above are the separators here. They stay exactly as they are in every other toolbox. */
+#evidence > .ev-section-palette[data-toolbox-two-column] > .ev-palette-separator {
+  display: none;
 }
 /* Common additions and copy stay prominent; the sibling insertion, snapshot,
    and destructive actions remain discoverable but visually subordinate. */
@@ -3242,9 +3347,25 @@ h2.ev-title:hover > .ev-drag-handle {
     return URL_ACTIONS.slice();
   }
 
+  // The adds of this list that cut the picture's row at the picture (.scratch/image-add-tools/05, 06, spec
+  // D4): every content add the picture's toolbox offers except `+ screenshot`, which is answered elsewhere
+  // and never reaches the split. Derived from the shared list rather than named verb by verb, so an add that
+  // joins the family splits a row the day it joins it. A picture add names the inside of a row and only ever
+  // grows it (spec D5), which is why `+ screenshot` keeps its own branch above.
+  var PICTURE_SPLITTING_ADD_ACTIONS = ROW_CONTENT_ADDS
+    .filter(function (add) { return add.action !== 'add-screenshot'; })
+    .map(function (add) { return add.action; });
+
   // 0066 (SPEC §27): the rename button is only for screenshots that display
   // a name — an assets/ src. Data-URL screenshots (no name, no §26 label)
   // get no button. The palette therefore tracks the shot's src.
+  //
+  // .scratch/image-add-tools/05 (spec D1): this list is what the picture's *mounted* hover strip is
+  // built from — `chromeControls`/`refreshScreenshotActions` use it alone — while the toolbox summoned
+  // over the same picture puts `ROW_CONTENT_ADDS` in front of it. A picture is therefore the one row
+  // kind whose summoned toolbox and mounted strip list different tools, and that divergence is
+  // deliberate: the strip is the picture's own settings, not a place to put new content. Do not close it
+  // by adding the adds here.
   function screenshotActions(hasAssetName) {
     var actions = SCREENSHOT_ACTIONS.slice();
     // Rename file (when the shot has a name) and paste after both sit in front
@@ -4428,8 +4549,13 @@ h2.ev-title:hover > .ev-drag-handle {
     if (target && target.matches('.ev-screenshot')) {
       var image = target.querySelector(':scope > img.ev-img');
       var src = image ? (image.getAttribute('src') || '') : '';
-      return [{ action: 'add-screenshot', label: '+ screenshot' }]
-        .concat(screenshotActions(src.indexOf('assets/') === 0));
+      // .scratch/image-add-tools/05 and 06 (spec D1): a picture’s summoned toolbox is the app’s whole
+      // content-add list in front of the picture’s own verbs — the same concatenation the screenshot
+      // row’s toolbox performs a few lines above, off the same one list, so this panel writes out no
+      // label, action name, order or grey of its own. `+ screenshot`, which used to be hand-written
+      // here, comes off the list with the rest of them. A picture's *mounted* strip stays as it was:
+      // see the note on `screenshotActions` below.
+      return ROW_CONTENT_ADDS.concat(screenshotActions(src.indexOf('assets/') === 0));
     }
     if (target && target.matches('.ev-shot-row')) return screenshotRowActions();
     return contentRowActionsFor(target) || sectionActions();
@@ -4486,8 +4612,9 @@ h2.ev-title:hover > .ev-drag-handle {
   function ensureSharedSectionPalette() {
     var root = document.getElementById('evidence');
     if (!root) return null;
+    var owner = paletteOwnerTarget();
     var palette = root.querySelector(':scope > .ev-section-palette[data-section-palette]');
-    var actions = paletteActionsForTarget(paletteOwnerTarget());
+    var actions = paletteActionsForTarget(owner);
     var expected = actions.map(function (a) { return a.action; }).join(',');
     var actual = palette
       ? [...palette.querySelectorAll(':scope > button')].map(function (button) { return button.dataset.action; }).join(',')
@@ -4505,6 +4632,13 @@ h2.ev-title:hover > .ev-drag-handle {
       replacePaletteActions(palette, actions);
     }
     ensurePalettePlaceholders(palette);
+    // .scratch/image-add-tools/04 (spec D2): two columns are a property of the summoned panel for a
+    // picture owner, and nothing else. One marker on the one shared panel, asked of the owner this
+    // panel is being prepared for — and asked *here*, before the caller measures and positions the
+    // panel, because the clamp is arithmetic on the rendered box and a box that changes shape after it
+    // was measured gets clamped by the wrong numbers. The stylesheet is the marker's only reader: no
+    // behaviour keys off it, and the panel it rides on is chrome, so it never reaches a saved file.
+    palette.toggleAttribute('data-toolbox-two-column', !!(owner && owner.matches('.ev-screenshot')));
     var header = palette.querySelector(':scope > .ev-section-palette-header');
     if (!header) {
       header = element('header', 'ev-section-palette-header');
@@ -4516,8 +4650,8 @@ h2.ev-title:hover > .ev-drag-handle {
     // settled frame alive during a chrome refresh, but never let action
     // replacement skip the opening state.
     setPalettePhaseVisual(palette, palettePhase);
-    refreshSharedPaletteState(paletteOwnerTarget(), palette);
-    updateSectionPaletteHeader(paletteOwnerTarget());
+    refreshSharedPaletteState(owner, palette);
+    updateSectionPaletteHeader(owner);
     return palette;
   }
 
@@ -5793,16 +5927,20 @@ h2.ev-title:hover > .ev-drag-handle {
   // its remaining shots together with its alignment and is discarded only
   // when left with none. A NON-IMAGE unit (comment, property, subsection,
   // section) dropped at a gap inside a row still splits that row in two
-  // around it: the first half keeps the row's alignment, the second is a
-  // fresh default-alignment wrapper, and a half left with zero shots is
+  // around it: BOTH halves keep the row's alignment
+  // (.scratch/image-add-tools/03), and a half left with zero shots is
   // discarded, its alignment state lost with it.
   function rowShots(row) {
     return [...row.querySelectorAll(':scope > .ev-screenshot')];
   }
 
   // A half with zero members is null (discarded); otherwise a fresh
-  // wrapper. stateSource (the row being split) copies its alignment to the
-  // first half only — the second half is always default.
+  // wrapper. stateSource (the row being split) gives BOTH halves its
+  // alignment (.scratch/image-add-tools/03): a split never silently restacks
+  // what the author aligned, and a source row carrying neither attribute
+  // hands a half neither — the rule is "the same as the source", never "the
+  // defaults". Only a row that is not a split — an isolated drop making a row
+  // of its own — is built with no stateSource, at the top/center defaults.
   function buildRowHalf(members, stateSource) {
     if (members.length === 0) return null;
     var row = makeShotRow();
@@ -5824,6 +5962,66 @@ h2.ev-title:hover > .ev-drag-handle {
     if (!row || !row.matches || !row.matches('.ev-shot-row')) return;
     if (row.querySelector(':scope > .ev-screenshot, :scope > .ev-screenshot-pending')) return;
     row.remove();
+  }
+
+  // .scratch/image-add-tools/05 (spec D4): the row mechanics of an add pressed on a picture — the one rule
+  // that says what "split the picture's row at that picture" means, shared by `+ comment` and by every add
+  // that joins it later. Asked at insert time and answered from the picture the toolbox was opened on,
+  // never from a snapshot taken at click time, so a picture that has moved since the click is followed to
+  // where it is now — the way the asynchronous `+ file` add already follows its anchored row. It captures
+  // and moves nothing itself: it names the section body the new element goes into, the row that keeps the
+  // pressed picture and every picture ahead of it, and the pictures that sit behind it. Those are pictures
+  // only: an unanswered `+ screenshot` placeholder is not a picture and rides with the front half, exactly
+  // as `paste after a picture` leaves it (screenshot-rows D6). Answers null when there is no row to split
+  // or no section body to split it in, which is where the caller falls back to the answer every add had
+  // before this one: the slot immediately after the picture itself (spec D6).
+  function splitRowAround(shot) {
+    var frontRow = shot.parentElement && shot.parentElement.matches('.ev-shot-row')
+      ? shot.parentElement : null;
+    if (!frontRow) return null;
+    var body = frontRow.parentElement;
+    if (!body || !body.matches('.ev-body')) return null;
+    var members = rowShots(frontRow);
+    // `frontRow` is the pressed picture's parent, so that picture is one of `members` and the front half
+    // can never be left without one: §23's rule that a row left with no pictures is discarded with the
+    // rest of its state has nothing to discard on this side.
+    return { body: body, frontRow: frontRow, tail: members.slice(members.indexOf(shot) + 1) };
+  }
+
+  // The insert that answer needs, in the order §23 requires: the pictures behind the pressed one are
+  // captured from the picture itself — at insert time, not at click time — the new element lands in the
+  // section-body slot after the front half of the row, and only once it has landed do those pictures move,
+  // into a row of their own built by the same helper a drop or a paste splits a row with, with the source
+  // row as its state source so both halves carry the source's alignment (.scratch/image-add-tools/03). An
+  // add that places nothing never reaches the move step, which is what keeps a failed add from emptying a
+  // live row; a tail with no pictures builds no row, which is that same discard rule seen from the other
+  // side. The tail's drag handle and row strip come from the normal refresh path afterwards, never built
+  // by hand. This is the split `pasteAfterShot` performs for a pasted picture, read from the picture the
+  // toolbox was opened on.
+  function insertAddSplittingRow(placement, node) {
+    var split = splitRowAround(placement.anchor);
+    if (!split) {
+      // The row is gone, or was never inside a section body: today's answer, unchanged (spec D6).
+      insertAtPlacement(placement, node);
+      return;
+    }
+    // The new element goes into the body slot the front half leaves open, and only then do the
+    // pictures behind it move: an add that places nothing never leaves a live row half-cut.
+    split.body.insertBefore(node, split.frontRow.nextElementSibling);
+    var tailRow = buildRowHalf(split.tail, split.frontRow);
+    if (tailRow) split.body.insertBefore(tailRow, node.nextElementSibling);
+    refreshChrome();
+  }
+
+  // Where a content add lands. An answer that says the row is cut is cut here, through the one splitting
+  // insert; every other answer takes the slot the click resolved. The four synchronous add branches all
+  // come through this, which is what stops any one of them deciding on its own whether a row is cut.
+  function insertAddedRow(placement, node) {
+    if (placement.splitsRow) {
+      insertAddSplittingRow(placement, node);
+      return;
+    }
+    insertAtPlacement(placement, node);
   }
 
   function placeWithShotRows(unit, target, beforeEl, opts) {
@@ -5882,7 +6080,7 @@ h2.ev-title:hover > .ev-drag-handle {
     var members = rowShots(row);
     var gap = beforeEl ? members.indexOf(beforeEl) : members.length;
     var r1 = buildRowHalf(members.slice(0, gap), row);
-    var r2 = buildRowHalf(members.slice(gap), null);
+    var r2 = buildRowHalf(members.slice(gap), row);
     row.remove();
     var anchor = after;
     if (r2) { body.insertBefore(r2, anchor); anchor = r2; }
@@ -6220,11 +6418,25 @@ h2.ev-title:hover > .ev-drag-handle {
     if (target.closest('.ev-drag-handle, .ev-copy-overlay, [data-section-palette]')) return null;
     if (target.closest('.ev-controls')) return null;
     var screenshot = target.closest('#evidence .ev-screenshot');
-    if (screenshot) return screenshot;
+    // .scratch/image-add-tools/02 (spec D7): ownership follows the pointer's
+    // element, not a rectangle. A picture claims the right-click for its
+    // image, caption, filename label — any descendant of the picture other
+    // than the picture element itself. On the picture element itself the
+    // author is on the empty band beside the image (a standalone, original
+    // or unsized picture owns a box as wide as its row), and that band
+    // belongs to the row: the picture is skipped and resolution continues.
+    var pictureClaimsClick = !!screenshot && screenshot !== target;
+    if (pictureClaimsClick) return screenshot;
     var screenshotRow = target.closest('#evidence .ev-shot-row');
     if (screenshotRow) return screenshotRow;
     var row = target.closest('#evidence .ev-comment, #evidence .ev-code, #evidence .ev-property, #evidence .ev-file, #evidence .ev-url');
     if (row) return row;
+    // The skipped picture is the one surface that resolves past its row to a
+    // section: a picture in legacy flat markup has no screenshot row to hand
+    // the click to, so its empty band goes to the enclosing section. No other
+    // body position transfers section ownership — sectionForContextTarget stays
+    // title-only.
+    if (screenshot) return sectionForTarget(screenshot);
     return sectionForContextTarget(target);
   }
 
@@ -6504,6 +6716,18 @@ h2.ev-title:hover > .ev-drag-handle {
   // row at all: its answer is asked again at insert time, below, where a focus anchor that left
   // the document falls back instead.
   function insertAtSettledPlacement(placement, node) {
+    // .scratch/image-add-tools/06 (spec D4): `+ file` is the one content add whose click and insert are
+    // seconds apart, and its answer can say the clicked picture's row is cut. The cut is made here, by the
+    // same landing the synchronous adds cut with — inserting "after the anchor" blindly would drop the
+    // file row inside the picture's row, between two pictures, which is the one placement certainly wrong.
+    // An answer whose row is no longer there — the author deleted the picture, or moved it out of the
+    // document, while the dialog was open — takes the slot the click resolved instead: the row is left
+    // whole, the file is not inserted nowhere, and it is not inserted beside an anchor whose own slot was
+    // the middle of the row that was to be cut.
+    if (placement.splitsRow) {
+      insertAddSplittingRow(placement, node);
+      return;
+    }
     var anchor = placement.anchor;
     if (anchor) {
       if (anchor.parentNode) anchor.parentNode.insertBefore(node, anchor.nextSibling);
@@ -6883,6 +7107,25 @@ h2.ev-title:hover > .ev-drag-handle {
       var followingRow = row.nextElementSibling;
       if (!row.matches('.ev-screenshot') && followingRow && followingRow.matches('.ev-shot-row')) {
         return { parent: followingRow, reference: null };
+      }
+    }
+    // .scratch/image-add-tools/05 (spec D4, D5): the content adds of a picture's toolbox are the exception
+    // to this click-time answer. They cut the picture's row at the picture, so their destination is the
+    // section body that holds the row and their position inside it is immediately after that row — the slot
+    // the front half of the split leaves open for the new element, because the pressed picture keeps its
+    // own row. The pictures that travel are not carried in the answer: the answer names the picture, and
+    // the insert re-derives them from it when it runs. `+ screenshot` never reaches here: it answered
+    // above, and it is not one of the splitting adds — a picture add names the inside of a row and only
+    // ever grows it.
+    if (row.matches('.ev-screenshot') && PICTURE_SPLITTING_ADD_ACTIONS.includes(action)) {
+      var split = splitRowAround(row);
+      if (split) {
+        return {
+          parent: split.body,
+          reference: split.frontRow.nextElementSibling,
+          anchor: row,
+          splitsRow: true,
+        };
       }
     }
     // The anchored row travels with the answer: at a synchronous insert naming
@@ -8501,9 +8744,10 @@ h2.ev-title:hover > .ev-drag-handle {
   // paste-after-picture (ticket 01): a paste applied immediately after a
   // picture. A picture is its own paste-after target — §23 knows no row-level
   // copy, so the row behind it is never substituted for it. Pictures behind the
-  // pressed one move to a fresh default-alignment row inserted after the pressed
-  // picture's own row, which keeps its place and its alignment — the split a drop
-  // into a row's middle already makes (§23 mutation mechanics) — and the pasted
+  // pressed one move to a row of their own inserted after the pressed picture's
+  // own row, which keeps its place and its alignment, and that new row carries
+  // the same alignment too (.scratch/image-add-tools/03) — the split a drop into
+  // a row's middle already makes (§23 mutation mechanics) — and the pasted
   // content takes the section-body gap between the two halves. Nothing splits
   // when the pressed picture is the row's last member: the content simply follows
   // the row. A picture left flat in the body (§23) takes the gap right after
@@ -8531,7 +8775,9 @@ h2.ev-title:hover > .ev-drag-handle {
       : pasteElementInto(body, before, clipboard, operation);
     if (!pasted) return false;
     // An empty tail yields no second half: buildRowHalf leaves the row whole.
-    var tailRow = buildRowHalf(tail, null);
+    // The pressed picture's row is the tail's state source, exactly as it is
+    // for the head: both halves of a split stand where the author left them.
+    var tailRow = buildRowHalf(tail, row);
     if (tailRow) {
       body.insertBefore(tailRow, pasted.nextElementSibling);
       refreshChrome();
@@ -8990,7 +9236,9 @@ h2.ev-title:hover > .ev-drag-handle {
     }
     if (action === 'add-comment') {
       var commentRow = makeComment();
-      insertAtPlacement(placement, commentRow);
+      // .scratch/image-add-tools/05 (spec D4): an add pressed on a picture cuts that picture's row, and the
+      // pictures behind it move only once the new element has landed.
+      insertAddedRow(placement, commentRow);
       renumber();
       alignProps(); // 0036 (§18)
       focusTextFieldAtEnd(firstEditableInRow(commentRow));
@@ -8998,7 +9246,8 @@ h2.ev-title:hover > .ev-drag-handle {
     }
     if (action === 'add-code') {
       var codeRow = makeCode('');
-      insertAtPlacement(placement, codeRow);
+      // .scratch/image-add-tools/06 (spec D4): the rest of the content adds, the same landing.
+      insertAddedRow(placement, codeRow);
       renumber();
       alignProps();
       focusTextFieldAtEnd(firstEditableInRow(codeRow));
@@ -9006,7 +9255,7 @@ h2.ev-title:hover > .ev-drag-handle {
     }
     if (action === 'add-property') {
       var propertyRow = makeProperty('', '');
-      insertAtPlacement(placement, propertyRow);
+      insertAddedRow(placement, propertyRow);
       renumber();
       alignProps(); // 0036 (§18)
       focusTextFieldAtEnd(firstEditableInRow(propertyRow));
@@ -9017,7 +9266,7 @@ h2.ev-title:hover > .ev-drag-handle {
     }
     if (action === 'add-url') {
       var urlRow = makeUrlRow();
-      insertAtPlacement(placement, urlRow);
+      insertAddedRow(placement, urlRow);
       renumber();
       alignProps();
       focusTextFieldAtEnd(urlRow.querySelector(':scope > .ev-url-editor > .ev-url-input'));

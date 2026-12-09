@@ -12,6 +12,29 @@ export function appSource() {
   return readFileSync(APP_PATH, 'utf8');
 }
 
+/**
+ * The body of the app script's `name(` declaration, brace-matched.
+ *
+ * Some requirements are about which code answers a question, not about which document comes out: a check
+ * that read only the document could not tell one decision point from two identical copies of it. This reads
+ * the app script the way those checks need it — the whole body, so a claim is about that function and not
+ * about a name appearing somewhere in the file.
+ */
+export function functionBody(source, name) {
+  const declaration = new RegExp(`function ${name}\\(`).exec(source);
+  assert.ok(declaration, `the app script declares ${name}`);
+  const open = source.indexOf('{', declaration.index);
+  let depth = 0;
+  for (let index = open; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1;
+    else if (source[index] === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(open + 1, index);
+    }
+  }
+  assert.fail(`${name} never closes in the app script`);
+}
+
 export function populatedAppSource() {
   return populatedHtml();
 }
@@ -250,11 +273,25 @@ export function createFileSystemEnv({ folderName = 'my-tests' } = {}) {
           err.name = 'AbortError';
           return Promise.reject(err);
         }
-        return Promise.resolve(env.sourceFile ? [{
+        const answer = () => (env.sourceFile ? [{
           kind: 'file',
           name: env.sourceFile.name,
           getFile: () => Promise.resolve(env.sourceFile),
         }] : []);
+        // A check that wants to watch the document while the dialog is still open — the file add's
+        // round trip is where a placement can go stale — sets env.holdSourcePicker before the press
+        // and calls env.releaseSourcePicker() when it has seen enough. Held and released is the only
+        // way to tell an insert that re-derives its placement from one that remembered it.
+        if (env.holdSourcePicker) {
+          let release;
+          const pending = new Promise((resolve) => { release = resolve; });
+          env.releaseSourcePicker = () => {
+            env.holdSourcePicker = false;
+            release();
+          };
+          return pending.then(answer);
+        }
+        return Promise.resolve(answer());
       };
       window.indexedDB = {
         open() {
@@ -1076,12 +1113,16 @@ export async function downloadText(entry) {
  * Poll until `fn` returns truthy (the paste chain spans several macrotasks;
  * jsdom's task counts vary), failing after the settle window.
  */
-export async function waitFor(fn, { tries = 50 } = {}) {
+export async function waitFor(fn, { tries = 50, label = null } = {}) {
   for (let i = 0; i < tries; i++) {
     if (fn()) return;
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  assert.fail('expected condition was not met within the settle window');
+  // A bare failure tells the next reader that a condition did not hold; what they need is which
+  // condition, and the check that wrote the wait is the only place that knows.
+  assert.fail(label
+    ? `${label} — it had not happened in ${tries} turns of the settle window`
+    : 'expected condition was not met within the settle window');
 }
 
 /**

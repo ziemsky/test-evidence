@@ -5,12 +5,13 @@ import { join } from 'node:path';
 import { createTestDocument, DOCUMENT_FILE } from '../scripts/create-test-document.js';
 import { evaluate, evaluateExpression, openPage, wait } from './browser.js';
 
-// .scratch/focus-anchored-adds/04 (spec A1, A2): the slowest add in the app obeys the
-// same rule as the fastest one, through a round trip only a real browser has. A real
-// pointer click on `+ file` hands off to a folder handle, a file picker, and an asset
-// write, and the destination is resolved when the row is finally inserted, not when the
-// button was pressed. So this check holds the picker open, deletes the anchored row
-// while the dialog is up, then reads back where the file row came to rest.
+// .scratch/focus-anchored-adds/04 (spec A1, A2) and .scratch/image-add-tools/06 (spec D4): the slowest
+// add in the app obeys the same rule as the fastest one, through a round trip only a real browser has. A
+// real pointer click on `+ file` hands off to a folder handle, a file picker, and an asset write, and the
+// destination is resolved when the row is finally inserted, not when the button was pressed. So this check
+// holds the picker open, deletes the anchored row while the dialog is up, and reads back where the file row
+// came to rest; and it presses the same add on a picture in the middle of a row of pictures, where the
+// answer it has to give is a row cut in two.
 //
 // What is faked is the file-system boundary only: a picker whose promise the test
 // releases, and the handle store (a file:// origin is opaque, so the app's real IndexedDB
@@ -36,6 +37,9 @@ const ATTACHMENT = 'checkout request.json';
 // headless Chromium leaves a dialog nobody answers up, which blocks the renderer and
 // hangs the CDP round trip. A new name keeps that dialog out of the check.
 const SECOND_ATTACHMENT = 'basket contents.json';
+// The third round trip is pressed from a picture's own toolbox, so its attachment has to miss every name
+// the fixture's bundle already holds.
+const PICTURE_ATTACHMENT = 'delivery note.png';
 
 // Installed at the start of the page's parse, before the app's script reads
 // `showDirectoryPicker` and `indexedDB`. `__fs` is the test's handle on the round trip:
@@ -206,6 +210,27 @@ function installReadersInPage(anchorSection, endSection) {
       const palette = document.querySelector('#evidence > .ev-section-palette');
       return palette ? [...palette.querySelectorAll('button')].map((b) => b.dataset.action) : [];
     },
+
+    /**
+     * Every picture row in the document: where it stands in its section body, the pictures it holds by
+     * authored src, the alignment it sets, and any content row that came to rest inside it — which is the
+     * placement this check exists to catch. This is what a row split is read back from.
+     */
+    shotRows() {
+      return [...document.querySelectorAll('.ev-shot-row')].map((row, index) => ({
+        index,
+        parentClass: row.parentElement.className.split(' ')[0],
+        position: [...row.parentElement.children].indexOf(row),
+        valign: row.getAttribute('data-valign'),
+        halign: row.getAttribute('data-halign'),
+        srcs: [...row.querySelectorAll(':scope > .ev-screenshot > img.ev-img')]
+          .map((img) => img.getAttribute('src')),
+        inside: [...row.children]
+          .filter((el) => el.matches('.ev-file, .ev-comment, .ev-code, .ev-property, .ev-url'))
+          .map((el) => el.className.split(' ')[0]),
+      }));
+    },
+
 
     /** The app's own report of the file add, as it reached the console. */
     reports() {
@@ -378,8 +403,84 @@ try {
     `the fallback row is a real authored attachment, got ${JSON.stringify(row)}`);
   assert.equal(row.files, 3, 'the document holds its two fixture attachments plus this one');
 
-  console.log('ok — the file add resolves its destination once the write has finished, ' +
-    'and an anchor deleted mid-round-trip falls back to the document end');
+
+  // 4 — .scratch/image-add-tools/06: the same slow round trip pressed on a picture cuts that picture's
+  // row, and it cuts it only once the write has finished. The fixture's one picture row holds three
+  // pictures; the middle one is pressed, so the answer is unmistakable: two pictures, file row, one
+  // picture. Nothing about the row changes while the picker is held open.
+  const beforeSplit = await evaluate(client, () => window.__bp.shotRows());
+  const endBeforeSplit = (await snapshot())[END_SECTION];
+  assert.equal(beforeSplit.length, 1, 'the fixture offers exactly one picture row');
+  const [authoredRow] = beforeSplit;
+  assert.equal(authoredRow.srcs.length, 3, 'and that row holds three pictures');
+  assert.deepEqual(authoredRow.inside, [], 'and that row holds no content row of its own to begin with');
+  await rightClickAt(await pointIn('.ev-shot-row > .ev-screenshot > img.ev-img', 1));
+  assert.ok(await until(() => evaluate(client, () => {
+    const palette = document.querySelector('#evidence > .ev-section-palette');
+    return palette !== null && palette.hasAttribute('data-palette-visible')
+      && !palette.hasAttribute('data-palette-opening') && getComputedStyle(palette).opacity === '1';
+  })), 'right-clicking the middle picture opened its toolbox and let it finish opening');
+  const pictureActions = await evaluate(client, () => window.__bp.paletteActions());
+  assert.ok(pictureActions.includes('add-file') && pictureActions.includes('size-smaller')
+    && !pictureActions.includes('soft-wrap'),
+    'the toolbox that opened is the picture’s own, its adds and its settings and all: '
+    + pictureActions.join(','));
+  await evaluateExpression(client, 'window.__fs.fileName = ' + JSON.stringify(PICTURE_ATTACHMENT));
+  await pressAt(await pointIn('#evidence > .ev-section-palette button[data-action="add-file"]'));
+  assert.ok(await until(async () => (await fsState()).sourcePickerCalls === 3),
+    'the file picker opened again on the remembered handle');
+  assert.deepEqual((await fsState()).written, [ATTACHMENT, SECOND_ATTACHMENT],
+    'nothing is written for this round trip while its picker is open');
+  assert.deepEqual(await evaluate(client, () => window.__bp.shotRows()), beforeSplit,
+    'and the document’s rows are exactly what they were while that picker was open: one row of three '
+    + 'pictures, no file row, no half');
+  await evaluate(client, () => window.__fs.release());
+  assert.ok(await until(async () => (await evaluate(client, () => window.__bp.shotRows())).length === 2),
+    'the row cut in two once the asset had been written');
+  const split = await evaluate(client, () => window.__bp.shotRows());
+  assert.deepEqual(split.map((half) => half.srcs),
+    [authoredRow.srcs.slice(0, 2), authoredRow.srcs.slice(2)],
+    'the front half kept the clicked picture and every picture ahead of it, and the tail moved behind the '
+    + 'new element with the picture that was behind it');
+  assert.equal(split[0].parentClass, 'ev-body', 'the first row is a child of the section body');
+  assert.equal(split[1].parentClass, 'ev-body', 'and so is the second half — a sibling row, not a child');
+  assert.equal(split[1].position, split[0].position + 2,
+    'with exactly one element between them (the first row at body slot ' + split[0].position
+    + ', the second at ' + split[1].position + '): that element is the file row');
+  assert.deepEqual(split.map((half) => [half.valign, half.halign]),
+    [[authoredRow.valign, authoredRow.halign], [authoredRow.valign, authoredRow.halign]],
+    'both halves carry the source row’s alignment, which here is none, so neither half invents one');
+  assert.deepEqual(split.flatMap((half) => half.inside), [],
+    'and no content row came to rest inside either half: the settled insert went through the split, not '
+    + '"after the anchor" into the middle of a row of pictures');
+  assert.deepEqual((await snapshot())[END_SECTION], [
+    ...endBeforeSplit.slice(0, endBeforeSplit.indexOf('ev-shot-row') + 1),
+    'ev-file', 'ev-shot-row',
+    ...endBeforeSplit.slice(endBeforeSplit.indexOf('ev-shot-row') + 1),
+  ], 'the body reads row, file row, row, with everything that followed the cut row still in its order');
+  const gapRow = await evaluate(client, () => {
+    const [first] = document.querySelectorAll('.ev-shot-row');
+    const between = first.nextElementSibling;
+    const link = between.querySelector(':scope > a');
+    return {
+      classes: between.className,
+      text: link ? link.textContent : null,
+      href: link ? link.getAttribute('href') : null,
+      target: link ? link.getAttribute('target') : null,
+    };
+  });
+  assert.ok(gapRow.classes === 'ev-file' && gapRow.text === PICTURE_ATTACHMENT
+    && gapRow.href === 'assets/' + encodeURIComponent(PICTURE_ATTACHMENT) && gapRow.target === '_blank',
+    'the row in the gap is a real authored attachment, got ' + JSON.stringify(gapRow));
+  assert.ok(await until(async () => (await reports()).length === 3), 'the third round trip reported itself');
+  assert.match((await reports()).at(-1), /success — File attached: delivery note\.png$/,
+    'and reported itself as a success');
+  assert.deepEqual((await fsState()).written,
+    [ATTACHMENT, SECOND_ATTACHMENT, PICTURE_ATTACHMENT], 'one asset written per round trip');
+
+  console.log('ok — the file add resolves its destination once the write has finished, an anchor '
+    + 'deleted mid-round-trip falls back to the document end, and the same round trip pressed on the '
+    + 'middle picture of a three-picture row cuts that row only after the asset is written');
 } finally {
   await page.close();
   rmSync(fixtureDir, { recursive: true, force: true });

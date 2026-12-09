@@ -48,7 +48,9 @@ test('screenshot toolbox separates insertion, settings, pasting, and deletion', 
     .dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
 
   assert.deepEqual(groups(paletteOf(document)), [
-    ['add-screenshot'],
+    // .scratch/image-add-tools/05 and 06: a picture's toolbox holds the app's whole content-add list,
+    // and all six fall in one group — the add group — so no rule is drawn between them.
+    ['add-comment', 'add-code', 'add-property', 'add-screenshot', 'add-file', 'add-url'],
     ['size-smaller', 'size-small', 'size-medium', 'size-large', 'size-larger', 'size-page-width', 'size-original', 'standalone'],
     ['open-image'],
     ['paste-after'],

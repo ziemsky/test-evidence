@@ -101,12 +101,13 @@ const STRIP_TOOLBOX = [...CONTENT_ADDS, '-',
 /** The strip's own mounted chrome: alignment tools around one separator, no add of any kind. */
 const STRIP_CHROME = ['row-valign-top', 'row-valign-middle', 'row-valign-bottom', '-',
   'row-halign-left', 'row-halign-center', 'row-halign-right'];
-/** The toolbox over a picture that came from a file. */
-const PICTURE_TOOLBOX = ['add-screenshot', '-',
+/** The toolbox over a picture that came from a file: all six content adds, as of
+ * .scratch/image-add-tools/06, then the picture's own verbs. */
+const PICTURE_TOOLBOX = [...CONTENT_ADDS, '-',
   'size-smaller', 'size-small', 'size-medium', 'size-large', 'size-larger', 'size-page-width',
   'size-original', 'standalone', '-', 'open-image', '-', 'rename-file', '-', 'paste-after', '-', 'delete'];
 /** The toolbox over a picture with no file behind it: the same, minus rename file and one rule. */
-const PICTURE_TOOLBOX_INLINE = ['add-screenshot', '-',
+const PICTURE_TOOLBOX_INLINE = [...CONTENT_ADDS, '-',
   'size-smaller', 'size-small', 'size-medium', 'size-large', 'size-larger', 'size-page-width',
   'size-original', 'standalone', '-', 'open-image', '-', 'paste-after', '-', 'delete'];
 /** The picture's own mounted chrome. */
@@ -126,7 +127,7 @@ const OWNER_HEADERS = {
   comment: 'Comment', code: 'Code', property: 'Property', file: 'File', url: 'URL',
   strip: 'Screenshot row', picture: 'Screenshot',
 };
-/** The picture's own tools, once its sizes, its open-image and its one add are set aside. */
+/** The picture's own tools, once its sizes, its open-image and its two adds are set aside. */
 const PICTURE_OWN_TOOLS = ['rename-file', '-', 'paste-after', '-', 'delete'];
 
 /** The sentence every content add carries on a toolbox that has always carried it. */
@@ -217,26 +218,30 @@ test('the toolbox over a strip of images holds its six content adds and its six 
     + 'drawn on the strip at all, so no section tool can have crept in there either');
 });
 
-test('the toolbox over a single picture holds its one add, its sizes, its standalone, open-image, rename, paste-after and delete tools, and no tool of the section add family', () => {
+test('the toolbox over a single picture holds its content adds, its sizes, its standalone, open-image, rename, paste-after and delete tools, and no tool of the section add family', () => {
   const { window, document } = boot({ fs: createFileSystemEnv() });
   const named = pictureByCaption(document, 'solo');     // came from a file, so it can be renamed
   const inline = pictureByCaption(document, 'inline');  // a data URL: there is no file to rename
 
-  const panel = toolboxOver(window, named, 'a picture that came from a file');
+  // .scratch/image-add-tools/02 (spec D7): a picture's own toolbox opens over its
+  // image — the picture element itself now answers with the row's toolbox.
+  const panel = toolboxOver(window, named.querySelector(':scope > .ev-img'), 'a picture that came from a file');
   assert.equal(headerOf(panel), OWNER_HEADERS.picture,
     `the toolbox names the picture it was opened on (header "${headerOf(panel)}")`);
   assert.deepEqual(slots(panel), PICTURE_TOOLBOX,
-    'a picture toolbox is one content add — `+ screenshot` — then its sizes, its standalone, '
-    + 'open-image, rename-file, paste-after and delete tools, each where it has always been');
-  assert.deepEqual(contentAddsOf(panel).map(([action]) => action), ['add-screenshot'],
-    'and the only add it offers is the one that grows the strip that picture lives in');
+    'a picture toolbox is its content adds — all six, in the order every other toolbox offers them — '
+    + 'then its sizes, its standalone, open-image, rename-file, paste-after and delete tools, each where '
+    + 'it has always been');
+  assert.deepEqual(contentAddsOf(panel).map(([action]) => action), CONTENT_ADDS,
+    'and the adds it offers are the app\u2019s whole content-add list, `+ comment` at the head and `+ file` '
+    + 'and `+ url` come in with it: no label of this toolbox\u2019s own, and the section add family still out');
   for (const action of SECTION_TOOLS) {
     assert.ok(!toolIn(panel, action),
       `and it holds no ${action} — a picture names no section either, and this surface is the other one `
       + 'the family was told not to touch');
   }
 
-  const inlinePanel = toolboxOver(window, inline, 'a picture with no file behind it');
+  const inlinePanel = toolboxOver(window, inline.querySelector(':scope > .ev-img'), 'a picture with no file behind it');
   assert.deepEqual(slots(inlinePanel), PICTURE_TOOLBOX_INLINE,
     'the same toolbox over a picture with no file behind it is that same list with rename file — and '
     + 'the rule that framed it — gone: the only difference the two kinds of picture have ever had');
@@ -246,6 +251,52 @@ test('the toolbox over a single picture holds its one add, its sizes, its standa
   assert.deepEqual(chromeOf(named.querySelector(':scope > .ev-controls')), PICTURE_CHROME,
     'the picture\'s own mounted toolbox is its sizes, standalone, open-image, rename, paste-after and '
     + 'delete tools — no add tool, and so no section tool');
+});
+
+// .scratch/image-add-tools/04 (spec D2): two columns are a property of the *panel for a picture
+// owner* — one marker on the one shared toolbox element, written where that element is prepared for
+// its owner, read only by the stylesheet. The claim this guards is the shape of the panel no other
+// owner may notice: a picture's toolbox carries the marker and every other owner's toolbox is the
+// single column it always drew. The marker is chrome, so the saved bytes say nothing about it either.
+test('only the toolbox over a picture is marked for two columns; every other owner keeps its single column', () => {
+  const { window, document } = boot({ fs: createFileSystemEnv() });
+  const one = sectionByTitle(document, 'One');
+
+  for (const caption of ['solo', 'inline']) {
+    const panel = toolboxOver(window,
+      pictureByCaption(document, caption).querySelector(':scope > .ev-img'), `the picture ${caption}`);
+    assert.equal(headerOf(panel), OWNER_HEADERS.picture,
+      `the toolbox over the picture ${caption} is a picture toolbox`);
+    assert.equal(panel.hasAttribute('data-toolbox-two-column'), true,
+      `and it is the one toolbox drawn in two columns — marked for it even for the picture with no `
+      + 'file behind it, whose left column is a tool shorter');
+  }
+
+  const singleColumnOwners = [
+    ['section', one.querySelector(':scope > .ev-title > .ev-title-text')],
+    ['strip', pictureByCaption(document, 'first').closest('.ev-shot-row')],
+    ...['comment', 'code', 'property', 'file', 'url'].map((kind) => [kind, rowTarget(document, kind)]),
+  ];
+  for (const [kind, target] of singleColumnOwners) {
+    const panel = toolboxOver(window, target, kind);
+    const header = headerOf(panel);
+    assert.ok(kind === 'section' ? /^Section/.test(header) : header === OWNER_HEADERS[kind],
+      `the toolbox over a ${kind} names its owner (${header})`);
+    assert.equal(panel.hasAttribute('data-toolbox-two-column'), false,
+      `the toolbox over a ${kind} is not marked for two columns: it draws the single column it always `
+      + 'drew, and the marker is what the grid reads');
+  }
+
+  // The marker rides the shared panel, which is chrome: `serialize()` drops the panel whole, so a
+  // two-column toolbox leaves no word of its shape in the file.
+  toolboxOver(window,
+    pictureByCaption(document, 'solo').querySelector(':scope > .ev-img'), 'a picture');
+  const saved = new JSDOM(window.__evidence.serialize()).window.document;
+  assert.equal(saved.querySelector('#evidence > .ev-section-palette'), null,
+    'and the panel that carries the marker is not in the saved document at all');
+  assert.equal(saved.querySelectorAll('[data-toolbox-two-column]').length, 0,
+    'nor does any element in the file carry the two-column marker — the shape of the toolbox is a view, '
+    + 'never content');
 });
 
 test('the six content adds keep their labels, their order and their after-the-current-element sentence on every toolbox that has always offered them', () => {
@@ -401,7 +452,11 @@ test('+ screenshot from a picture toolbox grows the strip that picture lives in,
   const { window, document } = boot({ fs: createFileSystemEnv() });
   const second = pictureByCaption(document, 'second');
 
-  toolboxTool(window, second, 'add-screenshot', 'a picture').click();
+  // The toolbox opens over the picture's image (.scratch/image-add-tools/02,
+  // spec D7: the picture element itself
+  // now answers with its row's toolbox); the strip read-back still follows the
+  // picture the toolbox was opened on.
+  toolboxTool(window, second.querySelector(':scope > .ev-img'), 'add-screenshot', 'a picture').click();
   assert.deepEqual(stripCaptions(second), ['first', 'second', '', 'last'],
     'the pending screenshot joined the strip after the picture the toolbox was opened on, ahead of the '
     + 'picture that follows it — not at the strip end, which is where the strip\'s own toolbox answers, '
@@ -500,10 +555,10 @@ test('the row kinds keep the housekeeping tools they had, and the differences be
       + 'always offered, in the order it offered it');
   }
 
-  assert.deepEqual(slots(over(pictureByCaption(document, 'solo'), 'a picture')), ['add-screenshot', '-',
+  assert.deepEqual(slots(over(pictureByCaption(document, 'solo').querySelector(':scope > .ev-img'), 'a picture')), [...CONTENT_ADDS, '-',
     'size-smaller', 'size-small', 'size-medium', 'size-large', 'size-larger', 'size-page-width',
     'size-original', 'standalone', '-', 'open-image', '-', ...PICTURE_OWN_TOOLS],
-  'and a picture\'s toolbox is its one add, then its sizes, its standalone and its open-image, then '
+  'and a picture\'s toolbox is its six adds, then its sizes, its standalone and its open-image, then '
   + 'rename file, paste after and delete — no section tool between any of them');
 
   // The differences the spec names by kind, said plainly. Each summons its own toolbox, because one
@@ -517,7 +572,7 @@ test('the row kinds keep the housekeeping tools they had, and the differences be
     'a URL row offers no paste after, and never has');
   assert.ok(toolIn(over(rowTarget(document, 'file'), 'file row'), 'rename-file'),
     'rename file sits on the file row, where it has always sat');
-  assert.ok(toolIn(over(pictureByCaption(document, 'solo'), 'a picture'), 'rename-file'),
+  assert.ok(toolIn(over(pictureByCaption(document, 'solo').querySelector(':scope > .ev-img'), 'a picture'), 'rename-file'),
     '…and on the picture that has a file behind it, and on no other surface in this document');
   assert.ok(toolIn(over(rowTarget(document, 'url'), 'url row'), 'edit'),
     'edit sits on the URL row, first among its kind\'s own tools');

@@ -753,6 +753,7 @@ test('a non-image pointer drag keeps the baseline: a comment dropped at an in-ro
   const b = await pasteShot(s, window);
   const row = rowsOf(s)[0];
   sectionAction(row, 'row-valign-middle').click();
+  sectionAction(row, 'row-halign-right').click();
   setRect(row, 0, 100, 800, 290);
   setRect(a, 0, 100, 800, 190);
   setRect(b, 0, 200, 800, 290);
@@ -777,7 +778,9 @@ test('a non-image pointer drag keeps the baseline: a comment dropped at an in-ro
   assert.equal(rows[0].getAttribute('data-valign'), 'middle', '…and the target\'s alignment');
   assert.equal(body.children[1], comment, 'the comment sits between the halves');
   assert.deepEqual(shotsOf(rows[1]), [b], 'the second half');
-  assert.ok(!rows[1].hasAttribute('data-valign'), '…is a fresh default row');
+  assert.equal(rows[1].getAttribute('data-valign'), 'middle',
+    '…keeps the target\'s alignment too (.scratch/image-add-tools/03)');
+  assert.equal(rows[1].getAttribute('data-halign'), 'right', '…both vertical and horizontal');
 });
 
 test('auto-scroll near the viewport edges continues to work during a shot drag', async () => {
